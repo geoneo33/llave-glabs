@@ -1,0 +1,154 @@
+# Al subir una etiqueta v0.3.0: prueba, compila y deja una Release en BORRADOR. Nada se publica solo.
+# A mano (Actions → Versión → Run workflow): prueba y compila, sin crear la Release.
+name: Versión
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  compilar:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      artefacto: ${{ steps.exe.outputs.artifact-id }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.7"
+          architecture: x64
+
+      - name: Revisar que la etiqueta sea la versión del código
+        id: version
+        run: |
+          $version = python -c "import re; print(re.search(r'^VERSION = .([\d.]+)', open('servidor.py', encoding='utf-8').read(), re.M)[1])"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
+            Write-Error "La etiqueta $env:GITHUB_REF_NAME no coincide con la versión $version de servidor.py."
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Instalar las versiones fijas (revisa la huella de cada una)
+        run: |
+          python -m pip install --require-hashes --only-binary ":all:" --no-deps -r requirements-bloqueo.txt
+      - name: Pruebas
+        run: python pruebas.py
+      - name: Compilar
+        run: python -m PyInstaller --clean --noconfirm llave-glabs.spec
+      - name: Abrir el .exe, revisar que responda y cerrarlo
+        run: python comprobar_exe.py "dist/LlaveGLABS-${{ steps.version.outputs.version }}.exe"
+      - name: Licencias de terceros
+        run: python licencias.py
+
+      # Va solo: es lo que firmará SignPath
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: exe
+        with:
+          name: exe-sin-firma
+          path: dist/*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: licencias
+          path: |
+            dist/LICENCIAS-DE-TERCEROS.txt
+            LICENSE
+          if-no-files-found: error
+
+  # DESACTIVADO hasta que SignPath Foundation apruebe el proyecto.
+  # Para activarlo: variable SIGNPATH_ACTIVO = si, variables SIGNPATH_ORGANIZACION, SIGNPATH_PROYECTO y SIGNPATH_POLITICA,
+  # y secreto SIGNPATH_API_TOKEN (Settings → Secrets and variables → Actions).
+  firmar:
+    needs: compilar
+    if: vars.SIGNPATH_ACTIVO == 'si' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      # Espera a que el aprobador apruebe la firma en SignPath
+      - uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZACION }}
+          project-slug: ${{ vars.SIGNPATH_PROYECTO }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLITICA }}
+          github-artifact-id: ${{ needs.compilar.outputs.artefacto }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: firmado
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exe-firmado
+          path: firmado/*.exe
+          if-no-files-found: error
+
+  borrador:
+    needs: [compilar, firmar]
+    # Sigue si la firma está desactivada, pero nunca si la firma falló
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.compilar.result == 'success' && (needs.firmar.result == 'success' || (needs.firmar.result == 'skipped' && vars.SIGNPATH_ACTIVO != 'si')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.compilar.outputs.version }}
+      FIRMADO: ${{ needs.firmar.result == 'success' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.firmar.result == 'success' && 'exe-firmado' || 'exe-sin-firma' }}
+          path: exe
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: licencias
+          path: licencias
+      - name: Calcular la huella y crear la Release en borrador
+        run: |
+          set -euo pipefail
+          archivo="LlaveGLABS-$VERSION.exe"
+          (cd exe && sha256sum "$archivo" > "../$archivo.sha256")
+          huella=$(cut -d' ' -f1 "$archivo.sha256")
+          mv licencias/LICENSE LICENSE.txt
+          mv licencias/dist/LICENCIAS-DE-TERCEROS.txt .
+          if [ "$FIRMADO" = true ]; then
+            firma='Firmado: el editor es "SignPath Foundation".'
+          else
+            firma='**Sin firma digital.** Windows mostrará "Windows protegió su PC", y en Windows 11 con Control Inteligente de Aplicaciones activado **no abrirá**. No lo desactives por este programa: espera la versión firmada.'
+          fi
+          cat > notas.md <<FIN
+          Programa para Windows que lee un iPhone por USB, **solo lectura**. Se abre con doble clic, sin instalar nada.
+
+          $firma
+
+          SHA-256 de \`$archivo\`:
+
+          \`\`\`
+          $huella
+          \`\`\`
+
+          - [Qué hace, qué lee y cómo quitarlo](https://github.com/$GH_REPO/blob/v$VERSION/README.md)
+          - [Privacidad](https://github.com/$GH_REPO/blob/v$VERSION/PRIVACIDAD.md)
+          - [Code signing policy](https://github.com/$GH_REPO/blob/v$VERSION/CODE_SIGNING.md)
+          - Código fuente de esta versión: "Source code", aquí abajo. El de las librerías: [DEPENDENCIAS.md](https://github.com/$GH_REPO/blob/v$VERSION/DEPENDENCIAS.md)
+          FIN
+          gh release create "v$VERSION" --draft --prerelease --verify-tag --title "Llave GLABS $VERSION" --notes-file notas.md \
+            "exe/$archivo" "$archivo.sha256" LICENSE.txt LICENCIAS-DE-TERCEROS.txt

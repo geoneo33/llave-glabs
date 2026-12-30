@@ -1,0 +1,4 @@
+# Versiones fijas: son las que se probaron. No subirlas sin repetir pruebas.py y llave.py --probar.
+pymobiledevice3==11.84.0
+starlette==1.11.2
+uvicorn==0.58.0

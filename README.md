@@ -14,7 +14,7 @@ En [Releases](https://github.com/geoneo33/llave-glabs/releases). Es un solo arch
 Get-FileHash .\LlaveGLABS-0.3.0.exe
 ```
 
-La página que muestra y guarda las lecturas (`glabs-academy.com/diagnostico/llave`) está en beta cerrada: solo la ven los usuarios invitados.
+La página que muestra y guarda las lecturas (`glabs-academy.com/diagnostico/llave`) pide una cuenta gratuita de GLABS Academy, que se activa cuando la aprobamos. Guardar las lecturas está en beta: el acceso se solicita en esa misma página.
 
 ### Avisos de Windows
 

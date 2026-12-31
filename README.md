@@ -105,7 +105,7 @@ Cambia la versión en `requirements.txt` o `requirements-compilar.txt`, vuelve a
 
 ## Code signing policy
 
-Ver [CODE_SIGNING.md](CODE_SIGNING.md).
+Planeamos solicitar la firma gratuita de SignPath Foundation. Las versiones actuales no están firmadas. Ver [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Licencia
 

@@ -146,7 +146,7 @@ jobs:
           if [ "$FIRMADO" = true ]; then
             avisos='**Esta versión está firmada:** el editor es "SignPath Foundation". Si Windows muestra otro editor o "Editor desconocido", no la abras.'
           else
-            avisos='**Esta versión no tiene firma digital.**
+            avisos='**Esta versión no tiene firma digital.** Planeamos solicitar la firma gratuita de SignPath Foundation. Las versiones actuales no están firmadas.
           - **"Windows protegió su PC":** primero compara la huella de abajo. Si coincide, toca "Más información" y "Ejecutar de todas formas". Si no coincide, no lo abras.
           - **Control Inteligente de Aplicaciones (Smart App Control), en Windows 11:** si está activado, no la dejará abrir. **No lo desactives por este programa:** espera la versión firmada.'
           fi

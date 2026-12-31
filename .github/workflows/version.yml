@@ -41,6 +41,10 @@ jobs:
             Write-Error "La etiqueta $env:GITHUB_REF_NAME no coincide con la versión $version de servidor.py."
             exit 1
           }
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and (Get-Content NOVEDADES.md) -notcontains "## $version") {
+            Write-Error "Falta la sección '## $version' en NOVEDADES.md."
+            exit 1
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Instalar las versiones fijas (revisa la huella de cada una)
@@ -113,6 +117,10 @@ jobs:
       VERSION: ${{ needs.compilar.outputs.version }}
       FIRMADO: ${{ needs.firmar.result == 'success' }}
     steps:
+      # Solo para leer NOVEDADES.md. Va primero porque limpia la carpeta
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.firmar.result == 'success' && 'exe-firmado' || 'exe-sin-firma' }}
@@ -129,26 +137,46 @@ jobs:
           huella=$(cut -d' ' -f1 "$archivo.sha256")
           mv licencias/LICENSE LICENSE.txt
           mv licencias/dist/LICENCIAS-DE-TERCEROS.txt .
+          # La sección de esta versión en NOVEDADES.md
+          novedades=$(awk -v v="## $VERSION" '/^## /{dentro=($0==v); next} dentro' NOVEDADES.md)
+          if [ -z "${novedades//[[:space:]]/}" ]; then
+            echo "::error::La sección ## $VERSION de NOVEDADES.md está vacía."
+            exit 1
+          fi
           if [ "$FIRMADO" = true ]; then
-            firma='Firmado: el editor es "SignPath Foundation".'
+            avisos='**Esta versión está firmada:** el editor es "SignPath Foundation". Si Windows muestra otro editor o "Editor desconocido", no la abras.'
           else
-            firma='**Sin firma digital.** Windows mostrará "Windows protegió su PC", y en Windows 11 con Control Inteligente de Aplicaciones activado **no abrirá**. No lo desactives por este programa: espera la versión firmada.'
+            avisos='**Esta versión no tiene firma digital.**
+          - **"Windows protegió su PC":** primero compara la huella de abajo. Si coincide, toca "Más información" y "Ejecutar de todas formas". Si no coincide, no lo abras.
+          - **Control Inteligente de Aplicaciones (Smart App Control), en Windows 11:** si está activado, no la dejará abrir. **No lo desactives por este programa:** espera la versión firmada.'
           fi
           cat > notas.md <<FIN
-          Programa para Windows que lee un iPhone por USB, **solo lectura**. Se abre con doble clic, sin instalar nada.
+          Programa para Windows 10 y 11 (64 bits) que lee un iPhone por USB, **solo lectura**: no empareja, no borra y no cambia nada. Se abre con doble clic, sin instalar nada.
 
-          $firma
+          ## Novedades
+          $novedades
 
-          SHA-256 de \`$archivo\`:
+          La página que muestra las lecturas, en glabs-academy.com, está en beta cerrada: solo la ven los usuarios invitados.
 
+          ## Antes de usarla
+          1. Instala **[Dispositivos de Apple](https://apps.microsoft.com/detail/9NP83LWLPZ9K)** desde Microsoft Store. También sirve el controlador de iTunes o 3uTools, si ya los usas.
+          2. Desconecta y vuelve a conectar el iPhone.
+          3. Desbloquéalo, ábrelo con Dispositivos de Apple y toca **Confiar**.
+
+          ## Avisos de Windows
+          $avisos
+
+          ## Huella SHA-256 de \`$archivo\`
           \`\`\`
           $huella
           \`\`\`
+          Para compararla, en PowerShell: \`Get-FileHash .\\$archivo\`
 
+          ## Más información
           - [Qué hace, qué lee y cómo quitarlo](https://github.com/$GH_REPO/blob/v$VERSION/README.md)
           - [Privacidad](https://github.com/$GH_REPO/blob/v$VERSION/PRIVACIDAD.md)
           - [Code signing policy](https://github.com/$GH_REPO/blob/v$VERSION/CODE_SIGNING.md)
-          - Código fuente de esta versión: "Source code", aquí abajo. El de las librerías: [DEPENDENCIAS.md](https://github.com/$GH_REPO/blob/v$VERSION/DEPENDENCIAS.md)
+          - Código fuente: "Source code", aquí abajo. El de las librerías: [DEPENDENCIAS.md](https://github.com/$GH_REPO/blob/v$VERSION/DEPENDENCIAS.md)
           FIN
           gh release create "v$VERSION" --draft --prerelease --verify-tag --title "Llave GLABS $VERSION" --notes-file notas.md \
             "exe/$archivo" "$archivo.sha256" LICENSE.txt LICENCIAS-DE-TERCEROS.txt

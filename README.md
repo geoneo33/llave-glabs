@@ -99,8 +99,8 @@ Cambia la versión en `requirements.txt` o `requirements-compilar.txt`, vuelve a
 
 ### Sacar una versión
 
-1. Cambia `VERSION` en `servidor.py` y sube el cambio a `main`.
-2. Crea la etiqueta con ese número (`v0.3.0`). GitHub prueba, compila y deja una Release **en borrador**.
+1. Cambia `VERSION` en `servidor.py`, agrega la sección de esa versión en [NOVEDADES.md](NOVEDADES.md) y sube los cambios a `main`.
+2. Crea la etiqueta con ese número (`v0.3.0`). GitHub prueba, compila y deja una Release **en borrador**, con el texto y la huella ya puestos.
 3. Descarga ese `.exe`, pruébalo con un iPhone y publica el borrador.
 
 ## Code signing policy
